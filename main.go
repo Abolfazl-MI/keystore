@@ -8,6 +8,8 @@ import (
 	"github.com/Abolfazl-MI/keystore/core"
 
 	"github.com/gorilla/mux"
+
+	_ "github.com/lib/pq"
 )
 
 func storeHandleRead(w http.ResponseWriter, r *http.Request) {
@@ -18,7 +20,7 @@ func storeHandleRead(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	core.DbLogger.WriteGet(key)
+	core.DbLogger.WriteGet(key, value)
 	w.Write([]byte(value))
 }
 
@@ -55,10 +57,13 @@ func storeHandleDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	core.InitializeTransactionLog()
+	err := core.InitializeFileTransactionLogger(core.DB)
+	if err != nil {
+		panic(err)
+	}
 	router := mux.NewRouter()
 	router.HandleFunc("/v1/{key}", storeHandleRead).Methods("GET")
 	router.HandleFunc("/v1/{key}", storeHandlePut).Methods("PUT")
 	router.HandleFunc("/v1/{key}", storeHandleDelete).Methods("DELETE")
-	log.Fatal(http.ListenAndServe(":12345", router))
+	log.Fatal(http.ListenAndServe(":12334", router))
 }
