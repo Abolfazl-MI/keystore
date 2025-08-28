@@ -3,16 +3,23 @@ package core
 import (
 	"bufio"
 	"fmt"
+	"log"
 	"os"
 )
 
 type EventType byte
+
+type TransactionType string
 
 const (
 	_           EventType = iota
 	EventDelete           = iota
 	EventPut
 	EventRead
+)
+const (
+	FILE TransactionType = "file"
+	DB   TransactionType = "db"
 )
 
 type Event struct {
@@ -25,7 +32,7 @@ type Event struct {
 type TransactionLogger interface {
 	WriteDelete(key string)
 	WritePut(key, value string)
-	WriteGet(key string)
+	WriteGet(key, value string)
 	Err() <-chan error
 	ReadEvents() (<-chan Event, <-chan error)
 	Run()
@@ -105,10 +112,11 @@ func (l *FileTransactionLogger) WritePut(key, value string) {
 	}
 }
 
-func (l *FileTransactionLogger) WriteGet(key string) {
+func (l *FileTransactionLogger) WriteGet(key, value string) {
 	l.events <- Event{
 		EventType: EventRead,
 		Key:       key,
+		Value:     value,
 	}
 }
 
@@ -179,9 +187,34 @@ func (l *FileTransactionLogger) ReadEvents() (<-chan Event, <-chan error) {
 
 var DbLogger TransactionLogger
 
-func InitializeTransactionLog() error {
+func InitializeFileTransactionLogger(optType ...TransactionType) error {
 	var err error
-	logger, err := NewFileTransactionLogger("transaction.log")
+	var logger TransactionLogger
+	transactionType := FILE
+
+	if len(optType) > 0 {
+		transactionType = optType[0]
+	}
+
+	switch transactionType {
+	case DB:
+		log.Printf("connecting to db ...")
+		logger, err = NewPostgresTransactionLogger(PostgresDBPrams{
+			dbName:   "transactions_db",
+			host:     "localhost",
+			user:     "postgres",
+			password: "password",
+		})
+		log.Printf("connected to db ...")
+
+		break
+	case FILE:
+		logger, err = NewFileTransactionLogger("db.log")
+		break
+
+	default:
+		logger, err = NewFileTransactionLogger("db.log")
+	}
 
 	if err != nil {
 		return fmt.Errorf("failed to create event logger : %w/", err)
